@@ -19,9 +19,10 @@ base_model: OpenFormosa/blackbear-asr
 extra_gated_heading: "申請使用 BlackBear-Flash-ASR / Request access to BlackBear-Flash-ASR"
 extra_gated_description: >-
   填寫後即可下載。我們只用這些資料管理存取、處理濫用回報與寄送安全通知，
-  不用於行銷，也不提供給第三方。可接受使用政策：https://openformosa.com/acceptable-use/ ；隱私權政策：https://openformosa.com/privacy/ 。
+  不用於行銷，也不提供給第三方。詳見 https://openformosa.com/privacy/ 。
   We only use this information to manage access, handle misuse reports, and
   send security notices. See https://openformosa.com/privacy/ .
+  可接受使用政策 / Acceptable Use Policy: https://openformosa.com/acceptable-use/
 extra_gated_button_content: "同意並申請 / Agree and request access"
 extra_gated_fields:
   姓名或稱呼 / Name: text
@@ -37,8 +38,8 @@ extra_gated_fields:
       - 公部門 / Public sector
       - label: 其他 / Other
         value: other
-  我同意 OpenFormosa 可接受使用政策 / I agree to the Acceptable Use Policy: checkbox
-  我已閱讀隱私權政策中關於模型存取申請的告知事項 / I have read the privacy notice: checkbox
+  我同意 OpenFormosa 可接受使用政策 / I agree to the OpenFormosa Acceptable Use Policy: checkbox
+  我已閱讀隱私權政策中關於模型存取申請的告知事項 / I have read the privacy notice for access requests: checkbox
 ---
 
 # BlackBear-Flash-ASR
