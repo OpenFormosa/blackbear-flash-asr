@@ -7,7 +7,7 @@
 Manifest: one JSON per line, {"audio": "clips/0001.wav", "text": "逐字稿", "language": "zh"} (paths relative to the manifest; the
 same format as BlackBear-ASR's scripts/prepare_manifest.py).  The target is the transcript without punctuation (ctc_text below),
 tokenized with the model's own tokenizer.json; the tokenizer never changes, so the fine-tuned folder loads like the original.
---train-part head   only the CTC output layer (5.3 M parameters): cheapest, for new words in a known kind of audio
+--train-part head   only the CTC output layer (5.25 M parameters): cheapest, for new words in a known kind of audio
 --train-part top    the last encoder block + the CTC layer
 --train-part all    the whole model: new microphones, rooms, accents
 The dev set is scored every --eval-every steps with the same error rate as README.md; the best checkpoint is kept in --out.

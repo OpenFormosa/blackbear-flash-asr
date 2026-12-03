@@ -33,7 +33,7 @@ python scripts/finetune.py --model OpenFormosa/blackbear-flash-asr \
 
 | `--train-part` | 調哪些參數 | 適合 |
 | --- | --- | --- |
-| `head` | 只有輸出層（530 萬） | 錄音環境和原本差不多，只是多了新詞 |
+| `head` | 只有輸出層（525 萬） | 錄音環境和原本差不多，只是多了新詞 |
 | `top` | 最後一層＋輸出層 | 介於兩者之間 |
 | `all` | 全部（4,764 萬） | 新的麥克風、教室、戶外環境或口音 |
 
