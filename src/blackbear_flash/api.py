@@ -7,6 +7,7 @@
     asr.transcribe_batch(["a.wav", "b.wav"])            # many files in one pass
     asr.segments("talk.wav")                            # [(start_s, end_s, text)], e.g. for subtitles
     for event in asr.stream("talk.wav"): print(event)   # live captions, one event per 640 ms; emitted text is never revised
+    asr.use_lm("lm/zh-wiki-4gram.arpa.gz")              # optional: beam search + n-gram language model for transcribe(_batch)
 
 The release folder holds config.json (model shape + metadata), model.safetensors (weights and the fixed instruction tensor
 of each language) and tokenizer.json (the CTC vocabulary, byte-level BPE with 8,192 entries, id 0 = blank).
@@ -49,7 +50,7 @@ def load_audio(audio, sample_rate: int | None = None) -> np.ndarray:
 class BlackBearFlash:
     def __init__(self, model: FlashModel, tokenizer, device, meta=None, dtype=torch.float32):
         self.model = model; self.tokenizer = tokenizer; self.device = torch.device(device); self.meta = meta or {}
-        self.dtype = dtype
+        self.dtype = dtype; self.decoding = None              # None = greedy; else dict(lm, alpha, beta, beam) from use_lm()
 
     @classmethod
     def from_pretrained(cls, path_or_repo: str, device: str | None = None, revision: str | None = None, token: str | None = None,
@@ -60,13 +61,35 @@ class BlackBearFlash:
         if not path.exists():
             from huggingface_hub import snapshot_download
             path = Path(snapshot_download(str(path_or_repo), revision=revision, token=token))
-        cfg, meta = load_config(path)
+        cfg, meta = load_config(path); meta = dict(meta or {}, _path=str(path))
         model = FlashModel(cfg).load_flash(path / 'model.safetensors')
         if device is None: device = 'cuda' if torch.cuda.is_available() else 'cpu'
         if dtype == 'auto': dt = torch.bfloat16 if torch.device(device).type == 'cuda' else torch.float32
         else: dt = getattr(torch, dtype)
         model.to(device).eval().requires_grad_(False)
         return cls(model, Tokenizer.from_file(str(path / 'tokenizer.json')), device, meta, dt)
+
+    def use_lm(self, lm=None, alpha: float = 0.35, beta: float = 3.0, beam: int = 16, greedy: bool = False):
+        """Decode transcribe() and transcribe_batch() with CTC beam search and an n-gram language model (see lm.py).
+        lm: path to an ARPA (.arpa / .arpa.gz) or KenLM binary file over token ids, or a loaded model; None = beam search
+        without a language model.  greedy=True goes back to the default greedy decoding.  segments() and stream() stay greedy.
+        The defaults are the values tuned on Common Voice 22 zh-TW dev for the Wikipedia 4-gram; retune them for your data."""
+        if greedy: self.decoding = None; return self
+        from .lm import load_lm
+        if isinstance(lm, (str, Path)):
+            path = Path(lm)
+            if not path.exists() and self.meta.get('_path'): path = Path(self.meta['_path']) / lm
+            lm = load_lm(path)
+        self.decoding = dict(lm=lm, alpha=alpha, beta=beta, beam=beam)
+        return self
+
+    def _decode_rows(self, logits, n) -> list[list[int]]:
+        if self.decoding is None:
+            best = logits.argmax(-1).cpu()
+            return [self._collapse(best[k, :int(n[k])].tolist())[0] for k in range(logits.shape[0])]
+        from .lm import beam_search
+        lp = torch.log_softmax(logits.float(), -1).cpu().numpy()
+        return [beam_search(lp[k, :int(n[k])], **self.decoding) for k in range(logits.shape[0])]
 
     # ------------------------------------------------------------------ core
     @torch.no_grad()
@@ -101,8 +124,7 @@ class BlackBearFlash:
         order = sorted(range(len(waves)), key=lambda i: len(waves[i])); group = []
         def run(g):
             logits, n = self._logits([waves[i] for i in g], language)
-            best = logits.argmax(-1).cpu()
-            for k, i in enumerate(g): out[i] = self._decode(self._collapse(best[k, :int(n[k])].tolist())[0])
+            for i, ids in zip(g, self._decode_rows(logits, n)): out[i] = self._decode(ids)
         for i in order:
             if group and (len(group) + 1) * len(waves[i]) > batch_seconds * SAMPLE_RATE: run(group); group = []
             group.append(i)
