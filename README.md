@@ -98,11 +98,44 @@ Common Voice 用匯出的 Flash 權重在 CPU 上實測。\* 這兩項是裁剪�
 | 項目 | Flash | 完整版 |
 | --- | ---: | ---: |
 | 參數量 | 4,764 萬 | 13.39 億 |
-| 權重檔 | 191 MB（bf16 96 MB） | 5.4 GB |
+| 權重檔 | 191 MB（bf16 96 MB；int8 ONNX 51.5 MB） | 5.4 GB |
 | CPU 速度（比即時快幾倍） | 93 倍 | 約 3 倍 |
 | 即時串流每 0.64 秒的處理時間（CPU） | 約 0.18 秒 | — |
 
 速度在同一台桌上型 CPU 上量，批次處理 Common Voice 1,000 句。
+
+### 和大小相近的 Whisper 比
+
+同一批 Common Voice 22 臺灣國語 1,000 句、同一套計分（Whisper 輸出先轉繁體、去標點）。Whisper 用 fp32、`language="zh"`、greedy 解碼。速度是 CPU 單執行緒處理 10 秒錄音的時間。
+
+| 模型 | 參數量 | 錯誤率 ↓ | 10 秒錄音 |
+| --- | ---: | ---: | ---: |
+| Whisper tiny | 3,776 萬 | 33.30 | 0.49 秒 |
+| **Flash** | **4,764 萬** | **17.31** | **0.37 秒（int8 ONNX 0.15 秒）** |
+| Whisper base | 7,259 萬 | 22.72 | 0.88 秒 |
+| Whisper small | 2.42 億 | 13.92 | 3.08 秒 |
+
+同樣大小，Flash 的錯誤率約是 Whisper tiny 的一半，也比更大的 Whisper base 準。大 5 倍的 Whisper small 比 Flash 準。Whisper 小模型另有幾種錯誤：tiny 有 8 句不停重複同一個詞（例如「一切,一切,一切…」），base 偶爾整句變成英文，兩者也常輸出簡體字（計分時已轉繁體）。
+
+## 量化與網頁版
+
+`scripts/export_onnx.py` 把模型匯出成 ONNX，可選 int8 或 int4。int8 幾乎不掉分，適合手機與瀏覽器。
+
+| 版本 | 檔案 | 錯誤率 ↓ | CPU 單執行緒，比即時快幾倍 |
+| --- | ---: | ---: | ---: |
+| PyTorch fp32 | 191 MB | 17.31 | — |
+| ONNX fp32 | 192.3 MB | 17.30 | 29 倍 |
+| **ONNX int8** | **51.5 MB** | **17.34** | **79 倍** |
+| ONNX int4 | 33.4 MB | 19.23 | 28 倍 |
+
+速度是單執行緒跑完 Common Voice 1,000 句的整體倍數。
+
+```bash
+python scripts/export_onnx.py --model OpenFormosa/blackbear-flash-asr --out onnx/ --quantize int8 --check-audio sample.wav
+python scripts/evaluate_onnx.py --onnx onnx/flash.int8.onnx --tokenizer <模型資料夾>/tokenizer.json --manifest data/test.jsonl
+```
+
+int8 只量化矩陣乘法，Mel 濾波器那一層保持 fp32：功率譜的數值範圍太大，量化後錯誤率會變成 83%。瀏覽器版在 [openformosa.com/try/flash](https://openformosa.com/try/flash/)，程式在 [web/](web/)，錄音不會離開使用者的電腦。
 
 ## 用自己的錄音微調
 

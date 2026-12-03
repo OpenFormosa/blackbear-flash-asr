@@ -69,9 +69,27 @@ Common Voice was measured with the exported Flash weights on CPU. \* Measured be
 | | Flash | Full model |
 | --- | ---: | ---: |
 | Parameters | 47.6 M | 1.339 B |
-| Weights | 191 MB (bf16 96 MB) | 5.4 GB |
+| Weights | 191 MB (bf16 96 MB; int8 ONNX 51.5 MB) | 5.4 GB |
 | CPU speed (x real time, Common Voice batch) | 93x | about 3x |
 | Live captions, CPU time per 0.64 s chunk | about 0.18 s | — |
+
+
+### Compared with Whisper of similar size
+
+Same 1,000 Common Voice 22 Taiwanese Mandarin clips and the same scoring (Whisper output converted to Traditional Chinese, punctuation removed). Whisper: fp32, `language="zh"`, greedy decoding. Speed: CPU, one thread, one 10 s clip.
+
+| Model | Parameters | Error rate ↓ | 10 s clip |
+| --- | ---: | ---: | ---: |
+| Whisper tiny | 37.8 M | 33.30 | 0.49 s |
+| **Flash** | **47.6 M** | **17.31** | **0.37 s (int8 ONNX 0.15 s)** |
+| Whisper base | 72.6 M | 22.72 | 0.88 s |
+| Whisper small | 242 M | 13.92 | 3.08 s |
+
+At the same size, Flash makes about half the errors of Whisper tiny, and it is more accurate than the larger Whisper base. Whisper small, 5x larger, is more accurate than Flash.
+
+## Quantization and the browser
+
+`scripts/export_onnx.py` exports ONNX, optionally int8 or int4. int8: 51.5 MB, error rate 17.34 (fp32 17.31), 79x real time on one CPU thread (ONNX fp32: 29x). int4: 33.4 MB, 19.23. The Mel-filter layer stays in fp32; quantizing it raises the error rate to 83%. Try it in the browser at [openformosa.com/try/flash](https://openformosa.com/try/flash/); the page is in [web/](web/).
 
 ## Fine-tuning
 
