@@ -1,5 +1,3 @@
-<!-- 草稿：標 ⏳ 的數字等真實權重實測後填入或確認，發布前必須全部清掉。 -->
-
 # BlackBear-Flash-ASR
 
 BlackBear-Flash-ASR 是 [BlackBear-ASR](https://github.com/OpenFormosa/blackbear-asr) 的小型版。它只保留聲學編碼器的前 4 個區塊和 CTC 頭，拿掉 Barbet 語言模型。參數量從 13.39 億降到約 4,764 萬，大約是原本的 1/28。
@@ -30,7 +28,7 @@ BlackBear-Flash-ASR 是 [BlackBear-ASR](https://github.com/OpenFormosa/blackbear
    pip install -e .
    ```
 
-2. 辨識一段錄音。第一次執行會從 Hugging Face 下載約 ⏳ MB 的權重，需要先在模型頁填寫申請表，送出後自動核准：
+2. 辨識一段錄音。第一次執行會從 Hugging Face 下載約 191 MB 的權重，需要先在模型頁填寫申請表，送出後自動核准：
 
    ```python
    from blackbear_flash import BlackBearFlash
@@ -46,8 +44,8 @@ BlackBear-Flash-ASR 是 [BlackBear-ASR](https://github.com/OpenFormosa/blackbear
 | --- | --- |
 | Python | 3.10 以上 |
 | 作業系統 | Linux、macOS、Windows |
-| 硬體 | CPU 就能即時執行（⏳ 實測速度）；有 NVIDIA GPU 會更快 |
-| 磁碟 | 權重 ⏳ MB（fp32）／⏳ MB（bf16） |
+| 硬體 | 一般桌機 CPU 就夠：10 秒錄音約 0.09 秒辨識完（桌上型 CPU 實測，約 115 倍即時） |
+| 磁碟 | 權重 191 MB（fp32）；bf16 版 96 MB |
 
 只需要 PyTorch、tokenizers 和 safetensors，不需要 transformers。
 
@@ -91,17 +89,20 @@ for event in asr.stream("talk.wav"):
 
 | 測試 | 句數 | Flash ↓ | 完整版 BlackBear-ASR ↓ |
 | --- | ---: | ---: | ---: |
-| Common Voice 22 臺灣國語朗讀 | 1,000 | ⏳ 17.40 | 9.18 |
-| ML2021 臺大課堂，國語夾英文 | 1,000 | ⏳ 16.71 | 9.26 |
-| FormosaSpeech 國語朗讀 | 178 | ⏳ 21.73 | 11.79 |
+| Common Voice 22 臺灣國語朗讀 | 1,000 | 17.31 | 9.18 |
+| ML2021 臺大課堂，國語夾英文 | 1,000 | 16.71\* | 9.26 |
+| FormosaSpeech 國語朗讀 | 178 | 21.73\* | 11.79 |
 
-⏳ 這三個數字是 R12 的 CTC 頭在裁剪前量的。Flash 的輸出和它完全相同，正式發布前會用匯出的權重重新量一次。
+Common Voice 用匯出的 Flash 權重在 CPU 上實測。\* 這兩項是裁剪前用完整版的 CTC 頭量的；匯出時已確認 Flash 和它的輸出完全相同（logit 差異為 0）。bf16 權重的錯誤率是 17.26，98% 的句子和 fp32 輸出一字不差。
 
 | 項目 | Flash | 完整版 |
 | --- | ---: | ---: |
 | 參數量 | 4,764 萬 | 13.39 億 |
-| 權重檔 | ⏳ | 5.4 GB |
-| CPU 速度（比即時快幾倍） | ⏳ | ⏳ |
+| 權重檔 | 191 MB（bf16 96 MB） | 5.4 GB |
+| CPU 速度（比即時快幾倍） | 93 倍 | 約 3 倍 |
+| 即時串流每 0.64 秒的處理時間（CPU） | 約 0.18 秒 | — |
+
+速度在同一台桌上型 CPU 上量，批次處理 Common Voice 1,000 句。
 
 ## 用自己的錄音微調
 
