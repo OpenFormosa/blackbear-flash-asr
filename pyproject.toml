@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blackbear-flash-asr"
+version = "1.0.0"
+description = "BlackBear-Flash-ASR: a small CTC-only streaming speech recognizer for Taiwanese Mandarin, cut from BlackBear-ASR"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+authors = [{name = "OpenFormosa Contributors"}]
+requires-python = ">=3.10"
+dependencies = ["torch>=2.4", "safetensors", "tokenizers", "huggingface-hub", "numpy", "scipy", "soundfile"]
+
+[project.optional-dependencies]
+eval = ["cn2an", "opencc"]
+export = ["blackbear-asr"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
