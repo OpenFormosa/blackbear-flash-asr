@@ -150,6 +150,63 @@ Common Voice 用匯出的 Flash 權重在 CPU 上實測。\* 這兩項是裁剪�
 
 速度在同一台桌上型 CPU 上量，批次處理 Common Voice 1,000 句。
 
+### 和大小相近的 Whisper 比
+
+同一批 Common Voice 22 臺灣國語 1,000 句、同一套計分（Whisper 輸出先轉繁體、去標點）。Whisper 用 fp32、`language="zh"`、greedy 解碼。速度是 CPU 單執行緒處理 10 秒錄音的時間。
+
+| 模型 | 參數量 | 錯誤率 ↓ | 10 秒錄音 |
+| --- | ---: | ---: | ---: |
+| Whisper tiny | 3,776 萬 | 33.30 | 0.49 秒 |
+| **Flash** | **4,764 萬** | **17.31** | **0.37 秒（int8 ONNX 0.15 秒）** |
+| Whisper base | 7,259 萬 | 22.72 | 0.88 秒 |
+| Whisper small | 2.42 億 | 13.92 | 3.08 秒 |
+
+同樣大小，Flash 的錯誤率約是 Whisper tiny 的一半，也比更大的 Whisper base 準。大 5 倍的 Whisper small 比 Flash 準。
+
+Whisper 小模型另有幾種錯誤（同一批 1,000 句）：
+
+| | Whisper tiny | Whisper base | Whisper small | Flash |
+| --- | ---: | ---: | ---: | ---: |
+| 同一段 1–6 字連續重複 4 次以上 | 8 句 | 1 句 | 1 句 | 1 句\* |
+| 整句變成英文 | 2 句 | 3 句 | 1 句 | 0 |
+| 輸出含簡體字 | 137 句 | 94 句 | 140 句 | 0 |
+
+例如參考「她喜歡鄉下的生活」，tiny 輸出「好,一切,一切,一切……」；參考「放在網路上」，base 輸出「Thumbs up and watch out!」。計分時簡體已轉成繁體，但使用者實際看到的是簡體字。\* Flash 這句的參考答案本身就是「議論紛紛，紛紛沒聽到」，不是幻覺。
+
+## 量化與網頁版
+
+[`scripts/export_onnx.py`](https://github.com/OpenFormosa/blackbear-flash-asr/blob/main/scripts/export_onnx.py) 把模型匯出成 ONNX，可選 int8 或 int4。int8 幾乎不掉分，適合手機與瀏覽器。
+
+| 版本 | 檔案 | 錯誤率 ↓ | CPU 單執行緒，比即時快幾倍 |
+| --- | ---: | ---: | ---: |
+| PyTorch fp32 | 191 MB | 17.31 | — |
+| ONNX fp32 | 192.3 MB | 17.30 | 29 倍 |
+| **ONNX int8** | **51.5 MB** | **17.34** | **79 倍** |
+| ONNX int4 | 33.4 MB | 19.23 | 28 倍 |
+
+速度是單執行緒跑完 Common Voice 1,000 句的整體倍數。
+
+```bash
+python scripts/export_onnx.py --model OpenFormosa/blackbear-flash-asr --out onnx/ --quantize int8 --check-audio sample.wav
+python scripts/evaluate_onnx.py --onnx onnx/flash.int8.onnx --tokenizer <模型資料夾>/tokenizer.json --manifest data/test.jsonl
+```
+
+int8 只量化矩陣乘法，Mel 濾波器那一層保持 fp32：功率譜的數值範圍太大，量化後錯誤率會變成 83%。瀏覽器版在 [openformosa.com/try/flash](https://openformosa.com/try/flash/)，程式在 [GitHub web/](https://github.com/OpenFormosa/blackbear-flash-asr/tree/main/web)，錄音不會離開使用者的電腦。
+
+### 檔案大小：int8 Flash 和其他模型
+
+| 模型 | 參數量 | 官方權重檔（Hugging Face） | Flash int8 是它的 |
+| --- | ---: | ---: | ---: |
+| Qwen3-ASR-1.7B | 23.5 億 | 4.70 GB（bf16） | 1/91 |
+| Whisper large-v3 | 15.4 億 | 3.09 GB（fp16） | 1/60 |
+| Breeze-ASR-25 | 15.4 億 | 3.09 GB（bf16） | 1/60 |
+| Qwen3-ASR-0.6B | 9.4 億 | 1.88 GB（bf16） | 1/36 |
+| Whisper large-v3-turbo | 8.1 億 | 1.62 GB（fp16） | 1/31 |
+| Whisper small | 2.42 億 | 967 MB（fp32） | 1/19 |
+| **BlackBear-Flash-ASR int8** | **4,764 萬** | **51.5 MB** | 1 |
+
+比的是下載時的檔案大小，不是準確度。其他模型也可以量化；如果都量化成 int8，檔案大小的比例約等於參數量的比例，例如 Whisper large-v3 約 1/32。
+
 ## 用自己的錄音微調
 
 Flash 只有 CTC 損失，不需要語言模型，所以一張小 GPU 就能微調。

@@ -87,9 +87,33 @@ Same 1,000 Common Voice 22 Taiwanese Mandarin clips and the same scoring (Whispe
 
 At the same size, Flash makes about half the errors of Whisper tiny, and it is more accurate than the larger Whisper base. Whisper small, 5x larger, is more accurate than Flash.
 
+Other errors of the small Whisper models (same 1,000 clips):
+
+| | Whisper tiny | Whisper base | Whisper small | Flash |
+| --- | ---: | ---: | ---: | ---: |
+| Same 1–6 characters repeated 4+ times in a row | 8 | 1 | 1 | 1\* |
+| Whole output in English | 2 | 3 | 1 | 0 |
+| Output contains Simplified characters | 137 | 94 | 140 | 0 |
+
+Scoring converts Simplified to Traditional, but users see the Simplified text. \* The reference itself repeats here (議論紛紛，紛紛沒聽到); not a hallucination.
+
 ## Quantization and the browser
 
 `scripts/export_onnx.py` exports ONNX, optionally int8 or int4. int8: 51.5 MB, error rate 17.34 (fp32 17.31), 79x real time on one CPU thread (ONNX fp32: 29x). int4: 33.4 MB, 19.23. The Mel-filter layer stays in fp32; quantizing it raises the error rate to 83%. Try it in the browser at [openformosa.com/try/flash](https://openformosa.com/try/flash/); the page is in [web/](web/).
+
+### File size: int8 Flash and other models
+
+| Model | Parameters | Official weights (Hugging Face) | Flash int8 is |
+| --- | ---: | ---: | ---: |
+| Qwen3-ASR-1.7B | 2.35 B | 4.70 GB (bf16) | 1/91 |
+| Whisper large-v3 | 1.54 B | 3.09 GB (fp16) | 1/60 |
+| Breeze-ASR-25 | 1.54 B | 3.09 GB (bf16) | 1/60 |
+| Qwen3-ASR-0.6B | 0.94 B | 1.88 GB (bf16) | 1/36 |
+| Whisper large-v3-turbo | 0.81 B | 1.62 GB (fp16) | 1/31 |
+| Whisper small | 242 M | 967 MB (fp32) | 1/19 |
+| **BlackBear-Flash-ASR int8** | **47.6 M** | **51.5 MB** | 1 |
+
+This compares download size, not accuracy. Other models can be quantized too; if all were int8, the size ratio would be about the parameter ratio (Whisper large-v3: about 1/32).
 
 ## Fine-tuning
 

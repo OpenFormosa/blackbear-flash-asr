@@ -115,7 +115,17 @@ Common Voice 用匯出的 Flash 權重在 CPU 上實測。\* 這兩項是裁剪�
 | Whisper base | 7,259 萬 | 22.72 | 0.88 秒 |
 | Whisper small | 2.42 億 | 13.92 | 3.08 秒 |
 
-同樣大小，Flash 的錯誤率約是 Whisper tiny 的一半，也比更大的 Whisper base 準。大 5 倍的 Whisper small 比 Flash 準。Whisper 小模型另有幾種錯誤：tiny 有 8 句不停重複同一個詞（例如「一切,一切,一切…」），base 偶爾整句變成英文，兩者也常輸出簡體字（計分時已轉繁體）。
+同樣大小，Flash 的錯誤率約是 Whisper tiny 的一半，也比更大的 Whisper base 準。大 5 倍的 Whisper small 比 Flash 準。
+
+Whisper 小模型另有幾種錯誤（同一批 1,000 句）：
+
+| | Whisper tiny | Whisper base | Whisper small | Flash |
+| --- | ---: | ---: | ---: | ---: |
+| 同一段 1–6 字連續重複 4 次以上 | 8 句 | 1 句 | 1 句 | 1 句\* |
+| 整句變成英文 | 2 句 | 3 句 | 1 句 | 0 |
+| 輸出含簡體字 | 137 句 | 94 句 | 140 句 | 0 |
+
+例如參考「她喜歡鄉下的生活」，tiny 輸出「好,一切,一切,一切……」；參考「放在網路上」，base 輸出「Thumbs up and watch out!」。計分時簡體已轉成繁體，但使用者實際看到的是簡體字。\* Flash 這句的參考答案本身就是「議論紛紛，紛紛沒聽到」，不是幻覺。
 
 ## 量化與網頁版
 
@@ -136,6 +146,20 @@ python scripts/evaluate_onnx.py --onnx onnx/flash.int8.onnx --tokenizer <模型�
 ```
 
 int8 只量化矩陣乘法，Mel 濾波器那一層保持 fp32：功率譜的數值範圍太大，量化後錯誤率會變成 83%。瀏覽器版在 [openformosa.com/try/flash](https://openformosa.com/try/flash/)，程式在 [web/](web/)，錄音不會離開使用者的電腦。
+
+### 檔案大小：int8 Flash 和其他模型
+
+| 模型 | 參數量 | 官方權重檔（Hugging Face） | Flash int8 是它的 |
+| --- | ---: | ---: | ---: |
+| Qwen3-ASR-1.7B | 23.5 億 | 4.70 GB（bf16） | 1/91 |
+| Whisper large-v3 | 15.4 億 | 3.09 GB（fp16） | 1/60 |
+| Breeze-ASR-25 | 15.4 億 | 3.09 GB（bf16） | 1/60 |
+| Qwen3-ASR-0.6B | 9.4 億 | 1.88 GB（bf16） | 1/36 |
+| Whisper large-v3-turbo | 8.1 億 | 1.62 GB（fp16） | 1/31 |
+| Whisper small | 2.42 億 | 967 MB（fp32） | 1/19 |
+| **BlackBear-Flash-ASR int8** | **4,764 萬** | **51.5 MB** | 1 |
+
+比的是下載時的檔案大小，不是準確度。其他模型也可以量化；如果都量化成 int8，檔案大小的比例約等於參數量的比例，例如 Whisper large-v3 約 1/32。
 
 ## 用自己的錄音微調
 
