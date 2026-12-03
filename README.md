@@ -43,7 +43,7 @@ BlackBear-Flash-ASR 是 [BlackBear-ASR](https://github.com/OpenFormosa/blackbear
 | 項目 | 需求 |
 | --- | --- |
 | Python | 3.10 以上 |
-| 作業系統 | Linux、macOS、Windows |
+| 作業系統 | Linux、macOS（Windows 尚未測試） |
 | 硬體 | 一般桌機 CPU 就夠：10 秒錄音約 0.09 秒辨識完（桌上型 CPU 實測，約 115 倍即時） |
 | 磁碟 | 權重 191 MB（fp32）；bf16 版 96 MB |
 
