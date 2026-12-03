@@ -148,6 +148,8 @@ Code, documentation and model weights: [Apache License 2.0](LICENSE), © 2026 Op
 
 Compute and research support from Taipei-1, NTU Speech Lab and NTU SPML Lab. Thanks to everyone who filed issues, sent pull requests and joined the discussion.
 
+The full list of people and institutions we thank is on the [OpenFormosa website](https://openformosa.com/community/#thanks).
+
 ## Citation
 
 ```bibtex
