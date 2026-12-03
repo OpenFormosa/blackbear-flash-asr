@@ -69,7 +69,7 @@ def load(model_id):
         m.prompts = {'zh': torch.randn(12, m.config.conditioner_dim)}
         return m
     from blackbear_flash.api import BlackBearFlash
-    return BlackBearFlash.from_pretrained(model_id, device='cpu', dtype=torch.float32).model.float().eval()
+    return BlackBearFlash.from_pretrained(model_id, device='cpu', dtype='float32').model.float().eval()
 
 
 def main():
@@ -77,6 +77,7 @@ def main():
     ap.add_argument('--model', default='OpenFormosa/blackbear-flash-asr', help="folder, HF repo id, or 'random' (export check only)")
     ap.add_argument('--out', required=True); ap.add_argument('--language', default='zh')
     ap.add_argument('--quantize', choices=['none', 'int8', 'int4'], default='int8')
+    ap.add_argument('--check-audio', help='a real recording for the ONNX vs PyTorch check (recommended)')
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     model = load(a.model); wrap = OnnxFlash(model, a.language).eval()
@@ -101,7 +102,14 @@ def main():
     files = [fp32]
     if a.quantize == 'int8':
         from onnxruntime.quantization import quantize_dynamic, QuantType
-        q = out / 'flash.int8.onnx'; quantize_dynamic(str(fp32), str(q), weight_type=QuantType.QInt8, per_channel=True, op_types_to_quantize=['MatMul']); files.append(q)  # MatMul only: ConvInteger has no web kernel
+        import onnx
+        # MatMul only: onnxruntime-web has no ConvInteger kernel.  The Mel-filter MatMul stays fp32: its input is a power
+        # spectrum spanning many orders of magnitude, and 8-bit activations destroy it (83% error rate when quantized).
+        keep = [n.name for n in onnx.load(str(fp32)).graph.node if n.op_type == 'MatMul' and 'mel' in n.input]
+        assert keep, 'Mel-filter MatMul not found'
+        q = out / 'flash.int8.onnx'
+        quantize_dynamic(str(fp32), str(q), weight_type=QuantType.QInt8, per_channel=True, op_types_to_quantize=['MatMul'],
+                         nodes_to_exclude=keep); files.append(q)
     elif a.quantize == 'int4':
         from onnxruntime.quantization.matmul_nbits_quantizer import MatMulNBitsQuantizer
         import onnx
@@ -109,13 +117,24 @@ def main():
         q = out / 'flash.int4.onnx'; qz.model.save_model_to_file(str(q), use_external_data_format=False); files.append(q)
 
     # 2) ONNX vs PyTorch, and greedy-CTC agreement of each file
-    torch.manual_seed(2); x = 0.1 * torch.randn(1, int(7.3 * 24000))
+    # check signal: a real recording if given (random noise decodes to all blanks and hides broken quantization)
+    if a.check_audio:
+        from blackbear_flash.api import load_audio, SAMPLE_RATE
+        w = torch.from_numpy(load_audio(a.check_audio).astype(np.float32) / 32768.)[None]
+        n_out = torch.tensor([(w.shape[1] * 24000 + SAMPLE_RATE - 1) // SAMPLE_RATE])
+        x = model.frontend.resample(w, SAMPLE_RATE, n_out)[:, :int(n_out)]
+    else:
+        torch.manual_seed(2); t = torch.arange(int(7.3 * 24000)) / 24000
+        f0 = 140 + 40 * torch.sin(2 * math.pi * 0.7 * t)
+        x = sum(torch.sin(2 * math.pi * k * torch.cumsum(f0, 0) / 24000) / k for k in range(1, 12))
+        x = (0.1 * x * (0.5 + 0.5 * torch.sin(2 * math.pi * 3 * t)) + 0.003 * torch.randn_like(t))[None]
     with torch.no_grad(): ref = wrap(x).numpy()
     report = {}
     for p in files:
         y = run(p, x); agree = float((y.argmax(-1) == ref.argmax(-1)).mean())
         report[p.name] = {'MB': round(p.stat().st_size / 1e6, 1), 'max_logit_diff': float(np.abs(y - ref).max()), 'argmax_agreement': agree}
         print(p.name, report[p.name])
+    print('argmax agreement on a synthetic signal can stay high while quantization is broken: run evaluate_onnx.py on real audio.')
     assert report['flash.onnx']['max_logit_diff'] < 1e-2, 'fp32 ONNX does not match PyTorch'
     (out / 'export_report.json').write_text(json.dumps(report, indent=2) + '\n')
 
