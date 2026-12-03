@@ -115,6 +115,8 @@ python scripts/finetune.py --model OpenFormosa/blackbear-flash-asr \
 
 `--train-part` 決定調哪些參數：`head` 只調輸出層，適合補新詞；`top` 多調最後一層；`all` 全部，適合新的麥克風、教室或口音。每行資料是 `{"audio": "clips/0001.wav", "text": "逐字稿", "language": "zh"}`。詳見[微調教學](docs/tutorials/finetune.md)。
 
+實測：14 小時課堂錄音混入一般朗讀錄音（約 2:1）微調 900 步，沒看過的講次錯誤率 12.32% → 10.28%，一般國語 17.26% → 16.82%（沒有變差）。只用課堂錄音時一般國語會退步到 20.12%，所以建議混入一般資料。
+
 適合微調的情境：
 
 | 情境 | 建議準備的資料 |
