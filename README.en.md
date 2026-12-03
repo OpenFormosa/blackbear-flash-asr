@@ -1,0 +1,116 @@
+# BlackBear-Flash-ASR
+
+BlackBear-Flash-ASR is the small version of [BlackBear-ASR](https://github.com/OpenFormosa/blackbear-asr). It keeps the first 4 blocks of the acoustic encoder and their CTC head, and drops the Barbet language model. Parameters go from 1.339 B to 47.6 M, about 1/28.
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-0b6b50?style=flat-square" alt="License: Apache 2.0"></a>
+  <a href="https://huggingface.co/OpenFormosa/blackbear-flash-asr"><img src="https://img.shields.io/badge/Hugging%20Face-model-154f83?style=flat-square" alt="Hugging Face"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-64584c?style=flat-square" alt="Python 3.10 or later">
+  <a href="https://discord.gg/N4YnrjjcW7"><img src="https://img.shields.io/badge/Discord-join-17120d?style=flat-square" alt="Discord"></a>
+</p>
+
+<p align="center"><a href="README.md">繁體中文</a> · <b>English</b></p>
+
+## Why
+
+The full BlackBear-ASR is accurate and follows instructions, but it loads a 1.1 B-parameter language model. That is hard on phones and small devices. Many uses only need a plain transcript: lecture notes, vlog captions, spoken notes in a shop.
+
+During training, the first encoder stage of BlackBear-ASR already has a CTC head that turns sound directly into text. Flash cuts out this path. The transcription instruction is computed once and stored as a fixed tensor, so no language model is needed. The output is identical to the CTC head of the full model; the export script checks this before writing anything.
+
+The price is accuracy. Without a language model there is no punctuation and the error rate is about twice that of the full model. Flash is for when small and fast matter, and it can be fine-tuned on your own recordings.
+
+## Quick start
+
+```bash
+git clone https://github.com/OpenFormosa/blackbear-flash-asr && cd blackbear-flash-asr
+pip install -e .
+```
+
+```python
+from blackbear_flash import BlackBearFlash
+asr = BlackBearFlash.from_pretrained("OpenFormosa/blackbear-flash-asr")   # 191 MB; fill in the access form on the model page first
+print(asr.transcribe("audio.wav"))
+```
+
+## Install
+
+| Item | Requirement |
+| --- | --- |
+| Python | 3.10 or later |
+| OS | Linux, macOS (Windows not tested) |
+| Hardware | A desktop CPU is enough: a 10 s recording takes about 0.09 s (about 115x real time, measured) |
+| Disk | 191 MB (fp32); 96 MB (bf16) |
+
+Only PyTorch, tokenizers and safetensors are needed; no transformers.
+
+## Usage
+
+```python
+asr.transcribe("taigi.wav", language="nan")        # Taiwanese Hokkien -> Mandarin characters; also "zh" (default), "auto"
+asr.transcribe_batch(["a.wav", "b.wav"])           # many files in one pass
+for start, end, text in asr.segments("talk.wav"):  # timed segments for subtitles (times lag speech by a few tenths of a second)
+    print(start, end, text)
+for event in asr.stream("talk.wav"):               # live captions every 0.64 s; emitted text is never revised
+    print(event["new"], end="")
+```
+
+## Results
+
+Error rate per 100 characters, lower is better, scored as in BlackBear-ASR ([scoring.py](src/blackbear_flash/scoring.py)).
+
+| Test | Clips | Flash ↓ | Full BlackBear-ASR ↓ |
+| --- | ---: | ---: | ---: |
+| Common Voice 22, Taiwanese Mandarin | 1,000 | 17.31 | 9.18 |
+| ML2021 NTU lectures, Mandarin with English terms | 1,000 | 16.71\* | 9.26 |
+| FormosaSpeech, read Mandarin | 178 | 21.73\* | 11.79 |
+
+Common Voice was measured with the exported Flash weights on CPU. \* Measured before the cut with the full model's CTC head; the export confirms that Flash gives the same logits (difference 0). bf16 weights: 17.26, and 98% of clips give the same text as fp32.
+
+| | Flash | Full model |
+| --- | ---: | ---: |
+| Parameters | 47.6 M | 1.339 B |
+| Weights | 191 MB (bf16 96 MB) | 5.4 GB |
+| CPU speed (x real time, Common Voice batch) | 93x | about 3x |
+| Live captions, CPU time per 0.64 s chunk | about 0.18 s | — |
+
+## Fine-tuning
+
+Flash is trained with CTC only, without the language model, so fine-tuning is cheap (full model: about 7 GB of GPU memory).
+
+```bash
+python scripts/finetune.py --model OpenFormosa/blackbear-flash-asr \
+    --train data/train.jsonl --dev data/dev.jsonl --out runs/my-flash --train-part all
+```
+
+`--train-part head | top | all` chooses the output layer only, the last block as well, or everything. Each line of the data is `{"audio": "clips/0001.wav", "text": "transcript", "language": "zh"}`. See the [tutorial](docs/tutorials/finetune.md) (Chinese).
+
+## Limitations
+
+- No punctuation. For punctuation, editing or questions about the audio, use the full BlackBear-ASR.
+- Without a language model, homophones and rare words are more often wrong.
+- No hotword list; use fine-tuning to add words.
+- Taiwanese Hokkien output is Mandarin text and has no public test-set number yet.
+- Always proofread for medical, legal or news use.
+
+## Contributing
+
+Questions: [Discord](https://discord.gg/N4YnrjjcW7) or the [community page](https://openformosa.com/community/). Issues: [Issues](../../issues) (please do not upload recordings with personal information). Contact: <hello@openformosa.com>; security: <security@openformosa.com>.
+
+## License
+
+Code, documentation and model weights: [Apache License 2.0](LICENSE), © 2026 OpenFormosa contributors.
+
+## Acknowledgements
+
+Compute and research support from Taipei-1, NTU Speech Lab and NTU SPML Lab. Thanks to everyone who filed issues, sent pull requests and joined the discussion.
+
+## Citation
+
+```bibtex
+@misc{openformosablackbearflash2026,
+  title  = {{BlackBear-Flash-ASR}: A Small CTC Speech Recognizer for Taiwanese Mandarin},
+  author = {{OpenFormosa contributors}},
+  year   = {2026},
+  url    = {https://github.com/OpenFormosa/blackbear-flash-asr}
+}
+```
