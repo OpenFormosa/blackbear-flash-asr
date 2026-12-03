@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlackBear-Flash-ASR 網頁試用</title>
+<style>
+:root{--bg:#f7f1e6;--fg:#17120d;--mute:#64584c;--line:#d8ccba;--accent:#c4402c;--ok:#0b6b50}
+@media (prefers-color-scheme:dark){:root{--bg:#17120d;--fg:#f7f1e6;--mute:#b3a493;--line:#3a3128}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Noto Sans TC",sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 16px}
+h1{font-size:28px;margin:0 0 4px}p.sub{color:var(--mute);margin:0 0 24px}
+.row{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+button,label.btn{font:inherit;padding:10px 18px;border:1.5px solid var(--fg);background:transparent;color:var(--fg);border-radius:6px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}button:disabled{opacity:.4;cursor:default}
+input[type=file]{display:none}
+#out{min-height:96px;border:1.5px solid var(--line);border-radius:8px;padding:16px;font-size:20px;white-space:pre-wrap;word-break:break-all}
+#status,small{color:var(--mute)}progress{width:100%}
+</style>
+</head>
+<body>
+<main>
+<h1>BlackBear-Flash-ASR</h1>
+<p class="sub">在你的瀏覽器裡辨識。錄音不會上傳，模型下載一次後會留在瀏覽器快取。</p>
+<progress id="bar" max="1" value="0"></progress>
+<div id="status">準備載入模型…</div>
+<div class="row">
+  <button id="rec" class="primary" disabled>開始錄音</button>
+  <label class="btn" id="filebtn">選擇音檔<input type="file" id="file" accept="audio/*" disabled></label>
+</div>
+<div id="out" aria-live="polite"></div>
+<p><small id="timing"></small></p>
+<p><small>沒有標點；同音字與少見詞比較容易錯。需要標點或改稿請用完整版 BlackBear-ASR。</small></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+const MODEL = params.get('model') || 'flash.int8.onnx';
+const TOKENIZER = params.get('tokenizer') || 'tokenizer.json';
+const RATE = 24000;
+const $ = id => document.getElementById(id);
+let session, id2bytes;
+
+// byte-level BPE: each token is a string over a 256-character alphabet that stands for raw bytes
+function byteDecoder() {
+  const bs = [];
+  for (let i = 33; i <= 126; i++) bs.push(i);
+  for (let i = 161; i <= 172; i++) bs.push(i);
+  for (let i = 174; i <= 255; i++) bs.push(i);
+  const cs = bs.slice(); let n = 0;
+  for (let b = 0; b < 256; b++) if (!bs.includes(b)) { bs.push(b); cs.push(256 + n); n++; }
+  const m = new Map(); bs.forEach((b, i) => m.set(String.fromCharCode(cs[i]), b)); return m;
+}
+async function loadTokenizer() {
+  const t = await (await fetch(TOKENIZER)).json(); const dec = byteDecoder();
+  const special = new Set((t.added_tokens || []).filter(a => a.special).map(a => a.id));
+  id2bytes = [];
+  for (const [tok, id] of Object.entries(t.model.vocab)) {
+    if (special.has(id)) { id2bytes[id] = []; continue; }
+    id2bytes[id] = [...tok].map(c => dec.has(c) ? dec.get(c) : null).filter(b => b !== null);
+  }
+}
+function decode(ids) {
+  const bytes = []; for (const i of ids) if (id2bytes[i]) bytes.push(...id2bytes[i]);
+  return new TextDecoder().decode(new Uint8Array(bytes)).trim();
+}
+async function fetchWithProgress(url, i = 0, n = 1) {
+  const r = await fetch(url); const total = +r.headers.get('content-length') || 0;
+  if (!r.body || !total) return new Uint8Array(await r.arrayBuffer());
+  const reader = r.body.getReader(); const chunks = []; let got = 0;
+  for (;;) { const {done, value} = await reader.read(); if (done) break; chunks.push(value); got += value.length; $('bar').value = (i + got / total) / n; }
+  const out = new Uint8Array(got); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out;
+}
+async function init() {
+  try {
+    ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 1);
+    $('status').textContent = '下載模型中…';
+    // MODEL may be one .onnx file or a .json list of parts (static hosts often cap a file at 25 MB)
+    const parts = MODEL.endsWith('.json') ? (await (await fetch(MODEL)).json()).parts : [MODEL];
+    const pieces = [];
+    for (let i = 0; i < parts.length; i++) { pieces.push(await fetchWithProgress(parts[i], i, parts.length)); }
+    await loadTokenizer();
+    const bytes = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of pieces) { bytes.set(p, o); o += p.length; }
+    $('status').textContent = '初始化中…';
+    session = await ort.InferenceSession.create(bytes, {executionProviders: ['wasm']});
+    $('bar').value = 1; $('status').textContent = `模型就緒（${(bytes.length / 1e6).toFixed(1)} MB）。`;
+    $('rec').disabled = false; $('file').disabled = false;
+  } catch (e) { $('status').textContent = '載入失敗：' + e.message; console.error(e); }
+}
+async function transcribe(samples) {
+  const t0 = performance.now();
+  const out = await session.run({audio: new ort.Tensor('float32', samples, [1, samples.length])});
+  const logits = out.logits; const [, L, V] = logits.dims; const d = logits.data; const ids = []; let last = -1;
+  for (let t = 0; t < L; t++) {
+    let best = 0, bv = -Infinity; const o = t * V;
+    for (let v = 0; v < V; v++) if (d[o + v] > bv) { bv = d[o + v]; best = v; }
+    if (best !== last && best !== 0) ids.push(best); last = best;
+  }
+  const ms = performance.now() - t0, sec = samples.length / RATE;
+  $('out').textContent = decode(ids) || '（沒有辨識到文字）';
+  $('timing').textContent = `${sec.toFixed(1)} 秒的錄音，辨識花了 ${(ms / 1000).toFixed(2)} 秒（${(sec / (ms / 1000)).toFixed(0)} 倍即時）。`;
+  return {ids, ms};
+}
+async function toSamples(arrayBuffer) {
+  const ctx = new OfflineAudioContext(1, 1, RATE);
+  const buf = await ctx.decodeAudioData(arrayBuffer);
+  const n = Math.ceil(buf.duration * RATE); const off = new OfflineAudioContext(1, n, RATE);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; $('out').textContent = '辨識中…';
+  try { await transcribe(await toSamples(await f.arrayBuffer())); } catch (err) { $('out').textContent = '無法讀取這個音檔：' + err.message; }
+};
+let rec, chunks = [];
+$('rec').onclick = async () => {
+  if (rec && rec.state === 'recording') { rec.stop(); return; }
+  const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+  rec = new MediaRecorder(stream); chunks = [];
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop()); $('rec').textContent = '開始錄音'; $('out').textContent = '辨識中…';
+    await transcribe(await toSamples(await new Blob(chunks).arrayBuffer()));
+  };
+  rec.start(); $('rec').textContent = '停止並辨識';
+};
+window.flash = {transcribe, ready: () => !!session};
+init();
+</script>
+</body>
+</html>

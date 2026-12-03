@@ -101,7 +101,7 @@ def main():
     files = [fp32]
     if a.quantize == 'int8':
         from onnxruntime.quantization import quantize_dynamic, QuantType
-        q = out / 'flash.int8.onnx'; quantize_dynamic(str(fp32), str(q), weight_type=QuantType.QInt8, per_channel=True); files.append(q)
+        q = out / 'flash.int8.onnx'; quantize_dynamic(str(fp32), str(q), weight_type=QuantType.QInt8, per_channel=True, op_types_to_quantize=['MatMul']); files.append(q)  # MatMul only: ConvInteger has no web kernel
     elif a.quantize == 'int4':
         from onnxruntime.quantization.matmul_nbits_quantizer import MatMulNBitsQuantizer
         import onnx
