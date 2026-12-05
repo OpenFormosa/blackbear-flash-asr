@@ -2,6 +2,7 @@
 """Error rate and speed of BlackBear-Flash-ASR on a manifest, scored like BlackBear-ASR's README numbers.
 
     python scripts/evaluate.py --model OpenFormosa/blackbear-flash-asr --manifest data/dev.jsonl --out runs/dev.jsonl
+    python scripts/evaluate.py ... --lm lm/zh-wiki-3gram.bin --alpha 0.35 --beta 3 --beam 16   # with a language model
 """
 import argparse, json, sys, time
 from pathlib import Path
@@ -18,9 +19,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--model', default='OpenFormosa/blackbear-flash-asr'); ap.add_argument('--manifest', required=True)
     ap.add_argument('--limit', type=int); ap.add_argument('--out'); ap.add_argument('--device'); ap.add_argument('--dtype', default='auto')
+    ap.add_argument('--lm', help='n-gram language model for beam search (see scripts/build_lm.py); default greedy')
+    ap.add_argument('--alpha', type=float, default=0.35); ap.add_argument('--beta', type=float, default=3.)
+    ap.add_argument('--beam', type=int, help='beam search width (16 when --lm is given); without --lm: beam search, no LM')
     a = ap.parse_args()
     rows = read_manifest(a.manifest); rows = rows[:a.limit] if a.limit else rows
     asr = BlackBearFlash.from_pretrained(a.model, device=a.device, dtype=a.dtype)
+    if a.lm or a.beam: asr.use_lm(a.lm, alpha=a.alpha, beta=a.beta, beam=a.beam or 16)
     by_lang = {}
     for r in rows: by_lang.setdefault(r.get('language', 'zh'), []).append(r)
     audio_s = sum(len(load_audio(r['audio'])) for r in rows) / SAMPLE_RATE

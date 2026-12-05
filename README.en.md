@@ -97,6 +97,32 @@ Other errors of the small Whisper models (same 1,000 clips):
 
 Scoring converts Simplified to Traditional, but users see the Simplified text. \* The reference itself repeats here (議論紛紛，紛紛沒聽到); not a hallucination.
 
+## Optional: decoding with an n-gram language model
+
+Greedy decoding is the default and the fastest. For a little more accuracy, use beam search with an 18.7 MB 3-gram language model:
+
+```python
+asr.use_lm("lm/zh-wiki-3gram.bin")   # downloaded from HF on first use; needs pip install kenlm
+asr.transcribe("audio.wav")
+asr.use_lm(greedy=True)              # back to greedy
+```
+
+The language model is built from Chinese Wikipedia (converted to Taiwan Traditional) over the model's own BPE tokens, so no word segmentation is needed. `segments()` and `stream()` stay greedy.
+
+Common Voice 22 Taiwanese Mandarin test, 1,000 clips (change from greedy, 95% confidence interval):
+
+| Decoding | Error rate ↓ |
+| --- | ---: |
+| greedy (default) | 17.31 |
+| beam 16, no language model | 17.02 (−0.29) |
+| **beam 16 + Wikipedia 3-gram** | **15.67 (−1.64, −2.24 to −1.03)** |
+
+- α (language model weight) 0.35 and β (bonus per token) 3 were chosen on dev only; test was run once. Every sentence overlapping dev or test was removed from the language model's text.
+- int8 ONNX with the language model: 15.60, same as fp32. Decoding adds about 50 ms per clip (CPU, one thread).
+- Why 3-gram: on dev, a 1-gram only goes from 13.90 to 13.52, 2-gram 12.38, 3-gram 11.41, 4-gram 11.43. How common each token is helps little, since CTC already knows it; what helps is what usually comes next. The 4-gram is no better and 12 times larger.
+- Caveats: keep α small (0.5 or more is worse). The typical new error is a dropped character. Gains on conversation or specialist domains may be smaller; build your own with [scripts/build_lm.py](scripts/build_lm.py) and tune α, β on your dev set with [scripts/tune_lm.py](scripts/tune_lm.py).
+- `lm/zh-wiki-3gram.bin` is derived from Wikipedia and released under CC BY-SA 4.0; the model weights remain Apache 2.0.
+
 ## Quantization and the browser
 
 `scripts/export_onnx.py` exports ONNX, optionally int8 or int4. int8: 51.5 MB, error rate 17.34 (fp32 17.31), 79x real time on one CPU thread (ONNX fp32: 29x). int4: 33.4 MB, 19.23. The Mel-filter layer stays in fp32; quantizing it raises the error rate to 83%. Try it in the browser at [openformosa.com/try/flash](https://openformosa.com/try/flash/); the page is in [web/](web/).
@@ -142,7 +168,7 @@ Questions: [Discord](https://discord.gg/N4YnrjjcW7) or the [community page](http
 
 ## License
 
-Code, documentation and model weights: [Apache License 2.0](LICENSE), © 2026 OpenFormosa contributors.
+Code, documentation and model weights: [Apache License 2.0](LICENSE), © 2026 OpenFormosa contributors. The optional language model `lm/zh-wiki-3gram.bin` is derived from Wikipedia and released under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Acknowledgements
 
