@@ -60,8 +60,11 @@ class BlackBearFlash:
         path = Path(path_or_repo)
         if not path.exists():
             from huggingface_hub import snapshot_download
-            path = Path(snapshot_download(str(path_or_repo), revision=revision, token=token))
-        cfg, meta = load_config(path); meta = dict(meta or {}, _path=str(path))
+            # lm/ (optional language models) is fetched only when use_lm() asks for it
+            path = Path(snapshot_download(str(path_or_repo), revision=revision, token=token, ignore_patterns=['lm/*']))
+            hub = dict(repo=str(path_or_repo), revision=revision, token=token)
+        else: hub = None
+        cfg, meta = load_config(path); meta = dict(meta or {}, _path=str(path), _hub=hub)
         model = FlashModel(cfg).load_flash(path / 'model.safetensors')
         if device is None: device = 'cuda' if torch.cuda.is_available() else 'cpu'
         if dtype == 'auto': dt = torch.bfloat16 if torch.device(device).type == 'cuda' else torch.float32
@@ -78,7 +81,11 @@ class BlackBearFlash:
         from .lm import load_lm
         if isinstance(lm, (str, Path)):
             path = Path(lm)
-            if not path.exists() and self.meta.get('_path'): path = Path(self.meta['_path']) / lm
+            if not path.exists() and self.meta.get('_path') and (Path(self.meta['_path']) / lm).exists(): path = Path(self.meta['_path']) / lm
+            elif not path.exists() and self.meta.get('_hub'):           # e.g. "lm/zh-wiki-3gram.bin" from the model repo
+                from huggingface_hub import hf_hub_download
+                h = self.meta['_hub']
+                path = Path(hf_hub_download(h['repo'], str(lm), revision=h['revision'], token=h['token']))
             lm = load_lm(path)
         self.decoding = dict(lm=lm, alpha=alpha, beta=beta, beam=beam)
         return self

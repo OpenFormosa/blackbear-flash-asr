@@ -174,6 +174,32 @@ Whisper 小模型另有幾種錯誤（同一批 1,000 句）：
 
 例如參考「她喜歡鄉下的生活」，tiny 輸出「好,一切,一切,一切……」；參考「放在網路上」，base 輸出「Thumbs up and watch out!」。計分時簡體已轉成繁體，但使用者實際看到的是簡體字。\* Flash 這句的參考答案本身就是「議論紛紛，紛紛沒聽到」，不是幻覺。
 
+## 選用：加 n-gram 語言模型解碼
+
+預設是 greedy 解碼，最快。想再準一點，可以改用 beam search 加一個 18.7 MB 的 3-gram 語言模型：
+
+```python
+asr.use_lm("lm/zh-wiki-3gram.bin")   # 第一次呼叫時才從 HF 下載；需要 pip install kenlm（或 pip install ".[lm]"）
+asr.transcribe("audio.wav")
+asr.use_lm(greedy=True)              # 換回 greedy
+```
+
+語言模型用中文維基百科（轉臺灣正體）建成，單位直接是模型自己的 BPE token，不用斷詞。`segments()` 和 `stream()` 仍用 greedy。
+
+Common Voice 22 臺灣國語 test 1,000 句（括號是和 greedy 的差距與 95% 信賴區間）：
+
+| 解碼方式 | 錯誤率 ↓ |
+| --- | ---: |
+| greedy（預設） | 17.31 |
+| beam 16，不加語言模型 | 17.02（−0.29） |
+| **beam 16 + 維基 3-gram** | **15.67（−1.64，−2.24～−1.03）** |
+
+- α（語言模型權重）0.35、β（每個 token 的獎勵）3 只在 dev 上挑，test 只跑一次。語言模型的訓練文字已剔除所有和 dev、test 重疊的句子。
+- int8 ONNX 加語言模型是 15.60，和 fp32 相同。每句解碼多約 50 毫秒（CPU 單執行緒）。
+- 為什麼用 3-gram：dev 上 1-gram 只從 13.90 進步到 13.52，2-gram 12.38，3-gram 11.41，4-gram 11.43。只知道每個 token 多常見幫助很小，CTC 早就學到了；有用的是「後面通常接什麼」。4-gram 沒更準，檔案卻大 12 倍。
+- 要注意：α 不能大，0.5 以上就變差。加語言模型後常見的新錯誤是少一個字。口語或專業領域的改善可能較小，可以用該領域的文字自己建（[scripts/build_lm.py](https://github.com/OpenFormosa/blackbear-flash-asr/blob/main/scripts/build_lm.py)，再用 [scripts/tune_lm.py](https://github.com/OpenFormosa/blackbear-flash-asr/blob/main/scripts/tune_lm.py) 在自己的 dev 上調 α、β）。
+- `lm/zh-wiki-3gram.bin` 衍生自維基百科，以 CC BY-SA 4.0 釋出；模型權重仍是 Apache 2.0。
+
 ## 量化與網頁版
 
 [`scripts/export_onnx.py`](https://github.com/OpenFormosa/blackbear-flash-asr/blob/main/scripts/export_onnx.py) 把模型匯出成 ONNX，可選 int8 或 int4。int8 幾乎不掉分，適合手機與瀏覽器。
@@ -232,7 +258,7 @@ python scripts/finetune.py --model OpenFormosa/blackbear-flash-asr \
 ## 限制
 
 - 沒有標點。需要標點、改稿、回答問題時，請用完整版 BlackBear-ASR。
-- 沒有語言模型幫忙，同音字和罕見詞比完整版容易寫錯。
+- 同音字和罕見詞比完整版容易寫錯。加上選用的 n-gram 語言模型可以改善一些，但仍不如完整版。
 - 不支援專有名詞清單（熱詞）。可以改用微調補詞。
 - 臺語的輸出是中文，而且沒有語言模型重新排列語序，品質尚未有公開測試集的數字。
 - 醫療、法律、新聞等需要高度準確的場合，一定要人工校對。
@@ -248,7 +274,7 @@ OpenFormosa 是社群專案，每個人都可以是貢獻者。
 
 ## 授權
 
-程式碼、文件與模型權重都以 [Apache License 2.0](https://github.com/OpenFormosa/blackbear-flash-asr/blob/main/LICENSE) 釋出，© 2026 OpenFormosa contributors。
+程式碼、文件與模型權重都以 [Apache License 2.0](https://github.com/OpenFormosa/blackbear-flash-asr/blob/main/LICENSE) 釋出，© 2026 OpenFormosa contributors。選用的語言模型 `lm/zh-wiki-3gram.bin` 衍生自維基百科，以 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 釋出。
 
 ## 致謝
 
