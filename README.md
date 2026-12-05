@@ -137,6 +137,12 @@ asr.transcribe("audio.wav")
 asr.use_lm(greedy=True)              # 換回 greedy
 ```
 
+Python 3.13 目前裝不了 PyPI 上的 kenlm（0.3.0，預先產生的 Cython 程式太舊），請用 Python 3.10～3.12；或自行從原始碼重新產生後安裝：
+
+```bash
+pip install cython && git clone https://github.com/kpu/kenlm && cython --cplus -3 kenlm/python/kenlm.pyx -o kenlm/python/kenlm.cpp && pip install ./kenlm
+```
+
 語言模型用中文維基百科（轉臺灣正體）建成，單位直接是模型自己的 BPE token，不用斷詞。`segments()` 和 `stream()` 仍用 greedy。
 
 Common Voice 22 臺灣國語 test 1,000 句（括號是和 greedy 的差距與 95% 信賴區間）：

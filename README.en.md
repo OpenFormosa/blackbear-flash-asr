@@ -107,6 +107,12 @@ asr.transcribe("audio.wav")
 asr.use_lm(greedy=True)              # back to greedy
 ```
 
+On Python 3.13 the kenlm package on PyPI (0.3.0) does not build (its pre-generated Cython code is too old). Use Python 3.10–3.12, or regenerate it and install from source:
+
+```bash
+pip install cython && git clone https://github.com/kpu/kenlm && cython --cplus -3 kenlm/python/kenlm.pyx -o kenlm/python/kenlm.cpp && pip install ./kenlm
+```
+
 The language model is built from Chinese Wikipedia (converted to Taiwan Traditional) over the model's own BPE tokens, so no word segmentation is needed. `segments()` and `stream()` stay greedy.
 
 Common Voice 22 Taiwanese Mandarin test, 1,000 clips (change from greedy, 95% confidence interval):
