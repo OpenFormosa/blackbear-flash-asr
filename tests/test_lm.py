@@ -77,3 +77,11 @@ def test_kenlm_agrees(arpa):
     py, ken = ArpaLM(arpa), load_lm(arpa)
     for seq in ([1, 2], [2, 1], [1, 1, 2], [2, 2, 2]):
         assert lm_total(ken, seq) == pytest.approx(lm_total(py, seq), abs=1e-4)
+
+
+def test_unigram_arpa_loads(tmp_path):
+    """KenLM refuses order-1 models; load_lm must fall back to the Python reader."""
+    p = tmp_path / 'uni.arpa'
+    p.write_text('\\data\\\nngram 1=4\n\n\\1-grams:\n-1.0\t<s>\n-0.5\t</s>\n-0.7\t1\n-0.9\t2\n\n\\end\\\n', encoding='utf-8')
+    lm = load_lm(p); L = math.log(10)
+    assert lm_total(lm, [1, 2]) == pytest.approx((-0.7 - 0.9 - 0.5) * L)

@@ -1,7 +1,7 @@
 """Optional decoding with an n-gram language model: CTC prefix beam search with shallow fusion.
 
     asr = BlackBearFlash.from_pretrained("OpenFormosa/blackbear-flash-asr")
-    asr.use_lm("lm/zh-wiki-4gram.arpa.gz")              # or a KenLM .bin; see docs below
+    asr.use_lm("lm/zh-wiki-3gram.bin")                  # KenLM binary (pip install kenlm) or .arpa / .arpa.gz
     asr.transcribe("audio.wav")                          # beam search + language model
     asr.use_lm(None)                                     # back to greedy
 
@@ -107,11 +107,15 @@ class KenLM:
 
 def load_lm(path: str | Path):
     """KenLM when the module is installed (needed for .bin files), else the pure Python ARPA reader."""
+    is_arpa = str(path).endswith(('.arpa', '.arpa.gz'))
     try:
         return KenLM(path)
     except ImportError:
-        if not str(path).endswith(('.arpa', '.arpa.gz')): raise ImportError('pip install kenlm to read a binary language model')
+        if not is_arpa: raise ImportError('pip install kenlm to read a binary language model')
         return ArpaLM(path)
+    except OSError:
+        if not is_arpa: raise
+        return ArpaLM(path)                                  # e.g. a 1-gram model, which KenLM cannot load
 
 
 class _Hyp:

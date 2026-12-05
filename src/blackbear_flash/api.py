@@ -7,7 +7,7 @@
     asr.transcribe_batch(["a.wav", "b.wav"])            # many files in one pass
     asr.segments("talk.wav")                            # [(start_s, end_s, text)], e.g. for subtitles
     for event in asr.stream("talk.wav"): print(event)   # live captions, one event per 640 ms; emitted text is never revised
-    asr.use_lm("lm/zh-wiki-4gram.arpa.gz")              # optional: beam search + n-gram language model for transcribe(_batch)
+    asr.use_lm("lm/zh-wiki-3gram.bin")                  # optional: beam search + n-gram language model for transcribe(_batch)
 
 The release folder holds config.json (model shape + metadata), model.safetensors (weights and the fixed instruction tensor
 of each language) and tokenizer.json (the CTC vocabulary, byte-level BPE with 8,192 entries, id 0 = blank).
@@ -73,7 +73,7 @@ class BlackBearFlash:
         """Decode transcribe() and transcribe_batch() with CTC beam search and an n-gram language model (see lm.py).
         lm: path to an ARPA (.arpa / .arpa.gz) or KenLM binary file over token ids, or a loaded model; None = beam search
         without a language model.  greedy=True goes back to the default greedy decoding.  segments() and stream() stay greedy.
-        The defaults are the values tuned on Common Voice 22 zh-TW dev for the Wikipedia 4-gram; retune them for your data."""
+        The defaults are the values tuned on Common Voice 22 zh-TW dev for the Wikipedia 3-gram (lm/zh-wiki-3gram.bin); retune them for your data."""
         if greedy: self.decoding = None; return self
         from .lm import load_lm
         if isinstance(lm, (str, Path)):

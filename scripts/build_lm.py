@@ -8,7 +8,8 @@ Each text line is normalized like the CTC targets (finetune.ctc_text), tokenized
 space-separated token ids.  Lines that equal, contain or are contained in a transcript of an --exclude manifest are dropped,
 so the model never sees the sentences you will measure on (many public sentence lists are cut from the same sources).
 KenLM's lmplz then estimates a modified Kneser-Ney model (<out>.arpa); build_binary, when found, also writes <out>.bin,
-which loads faster and needs the kenlm Python module.  Get both tools from https://github.com/kpu/kenlm.
+which loads faster and needs the kenlm Python module.  --quantize writes a trie with 8-bit probabilities instead: about a
+sixth of the default size, with the same error rate in our tests (the released lm/zh-wiki-3gram.bin is built this way).  Get both tools from https://github.com/kpu/kenlm.
 """
 import argparse, shutil, subprocess, sys
 from pathlib import Path
@@ -23,6 +24,7 @@ def main():
     ap.add_argument('--exclude', nargs='*', default=[], help='manifests whose transcripts must not reach the language model')
     ap.add_argument('--order', type=int, default=4); ap.add_argument('--prune', default='', help="lmplz --prune, e.g. '0 0 1 1'")
     ap.add_argument('--out', required=True); ap.add_argument('--lmplz', default='lmplz'); ap.add_argument('--memory', default='20%')
+    ap.add_argument('--quantize', action='store_true', help='binary as a trie with 8-bit probabilities and backoffs (much smaller)')
     a = ap.parse_args()
     from tokenizers import Tokenizer
     tok = Tokenizer.from_file(a.tokenizer)
@@ -45,7 +47,8 @@ def main():
     print('wrote', arpa)
     bb = shutil.which('build_binary') or (str(Path(a.lmplz).with_name('build_binary')) if Path(a.lmplz).with_name('build_binary').exists() else None)
     if bb:
-        subprocess.run([bb, str(arpa), str(out.with_suffix('.bin'))], check=True); print('wrote', out.with_suffix('.bin'))
+        opts = ['-a', '22', '-q', '8', '-b', '8', 'trie'] if a.quantize else []
+        subprocess.run([bb, *opts, str(arpa), str(out.with_suffix('.bin'))], check=True); print('wrote', out.with_suffix('.bin'))
 
 
 if __name__ == '__main__': main()

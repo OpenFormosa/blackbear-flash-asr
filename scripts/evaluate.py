@@ -2,7 +2,7 @@
 """Error rate and speed of BlackBear-Flash-ASR on a manifest, scored like BlackBear-ASR's README numbers.
 
     python scripts/evaluate.py --model OpenFormosa/blackbear-flash-asr --manifest data/dev.jsonl --out runs/dev.jsonl
-    python scripts/evaluate.py ... --lm lm/zh-wiki-4gram.arpa.gz --alpha 0.35 --beta 3 --beam 16   # with a language model
+    python scripts/evaluate.py ... --lm lm/zh-wiki-3gram.bin --alpha 0.35 --beta 3 --beam 16   # with a language model
 """
 import argparse, json, sys, time
 from pathlib import Path
